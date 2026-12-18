@@ -442,6 +442,14 @@ parts:
 #     lower-than: '6'
 #     no-9x-revisions: true
     plugin: autotools
+    override-pull: |
+      set -eux
+      craftctl default
+      # Make rastertogutenprint read whole raster lines only, as libcups
+      # 2.4.21 and later refuse partial lines; otherwise jobs with
+      # StpiShrinkOutput=Crop or Expand print blank or black pages
+      # (https://github.com/OpenPrinting/cups/issues/1857)
+      patch -p1 < $CRAFT_PROJECT_DIR/patches/gutenprint-rastertogutenprint-whole-lines.patch
     # We only need the library, the XML resources,  and the CUPS driver
     # (PPD generator, filter, backend)
     autotools-configure-parameters:
@@ -465,6 +473,7 @@ parts:
       - --enable-nls
       - --without-doc
     build-packages:
+      - patch
       - byacc
       - libreadline-dev
       - libusb-1.0-0-dev
