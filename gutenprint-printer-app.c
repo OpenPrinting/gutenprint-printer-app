@@ -113,8 +113,13 @@ main(int  argc,				// I - Number of command-line arguments
 #else
   spooling_conversions = cupsArrayNew(NULL, NULL);
 #endif
-  cupsArrayAdd(spooling_conversions, (void *)&PR_CONVERT_PDF_TO_RASTER);
-  cupsArrayAdd(spooling_conversions, (void *)&PR_CONVERT_PS_TO_RASTER);
+  if (!spooling_conversions ||
+      !cupsArrayAdd(spooling_conversions, (void *)&PR_CONVERT_PDF_TO_RASTER) ||
+      !cupsArrayAdd(spooling_conversions, (void *)&PR_CONVERT_PS_TO_RASTER))
+  {
+    fprintf(stderr, "%s: Unable to allocate memory.\n", SYSTEM_PACKAGE_NAME);
+    return (1);
+  }
 
   // Array of stream formats, most desirables first
   //
@@ -126,7 +131,12 @@ main(int  argc,				// I - Number of command-line arguments
 #else
   stream_formats = cupsArrayNew(NULL, NULL);
 #endif
-  cupsArrayAdd(stream_formats, (void *)&PR_STREAM_CUPS_RASTER);
+  if (!stream_formats ||
+      !cupsArrayAdd(stream_formats, (void *)&PR_STREAM_CUPS_RASTER))
+  {
+    fprintf(stderr, "%s: Unable to allocate memory.\n", SYSTEM_PACKAGE_NAME);
+    return (1);
+  }
 
   if (PAPPL_MAX_VENDOR >= 256)
     // If we create a Snap (or other sandboxed package) which includes
