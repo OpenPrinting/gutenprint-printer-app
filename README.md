@@ -202,6 +202,18 @@ for more options.
 Use the "-o log-level=debug" argument for verbose logging in your
 terminal window.
 
+To trace the commands run by the Snap's start-up scripts (shell
+`set -x`, shown in `journalctl`), set the `debug` option and restart
+the Snap:
+
+```
+sudo snap set gutenprint-printer-app debug=true
+sudo snap restart gutenprint-printer-app
+```
+
+Set it back with `sudo snap set gutenprint-printer-app debug=false` (or `sudo
+snap unset gutenprint-printer-app debug`).
+
 You can add files to `/var/snap/gutenprint-printer-app/common/usb/`
 for additional USB quirk rules. Edit the existing files only for quick
 tests, as they get replaced at every update of the Snap (to introduce
