@@ -223,6 +223,69 @@ You can edit the
 `/var/snap/gutenprint-printer-app/common/cups/snmp.conf` file for
 configuring SNMP network printer discovery.
 
+## THE CLOUD-NATIVE CONTAINER
+
+The `Containerfile` builds an OCI image without Rockcraft. It is based on
+Fedora and uses Fedora's Gutenprint and CUPS packages. PAPPL, libcups3,
+libcupsfilters, libppd, and pappl-retrofit are built from source. As in the
+Snap, Gutenprint's expert PPDs are used, with all options of the driver.
+
+### Building
+
+In the root directory of this repository run
+
+```
+docker build -f Containerfile -t gutenprint-printer-app:local .
+```
+
+### Running with Docker
+
+Run this as a regular user who is allowed to use Docker:
+
+```
+docker run -d --name gutenprint-printer-app --network host --cap-drop=ALL \
+    --user "$(id -u):$(id -g)" --group-add lp \
+    --tmpfs "/run/gutenprint-printer-app:rw,uid=$(id -u),gid=$(id -g),mode=0700" \
+    -v /run/dbus/system_bus_socket:/run/dbus/system_bus_socket:ro \
+    -v gutenprint-printer-app-data:/var/lib/gutenprint-printer-app \
+    -v gutenprint-printer-app-spool:/var/spool/gutenprint-printer-app \
+    gutenprint-printer-app:local
+```
+
+Then open the web interface on http://localhost:8000/ and add your
+printer there.
+
+- `--network host` lets the Printer Application find network printers and
+  makes its print queues available on the network. The web interface is
+  then also reachable from the network, so use this on a trusted network.
+- `--user` runs the Printer Application with your user ID. The host's
+  D-Bus only accepts user IDs which are the same inside and outside the
+  container.
+- The D-Bus socket is for announcing the print queues via the host's
+  Avahi daemon.
+- The two volumes keep the print queues, settings, added PPD files, and
+  job files when the container is replaced.
+- For USB printers add `-v /dev/bus/usb:/dev/bus/usb` and
+  `--device-cgroup-rule='c 189:* rmw'` before the image name.
+- To use another port, add `-o server-port=<port> server` at the end of
+  the command.
+
+### Discovery on Ubuntu and Linux Mint
+
+Docker's default AppArmor profile blocks the access to D-Bus on these
+systems. Printing works, but the print queues are not announced on the
+network, and the log (`docker logs gutenprint-printer-app`) shows
+
+```
+Unable to initialize DNS-SD: Access denied
+```
+
+You can add the queue by its address
+`ipp://<host>:8000/ipp/print/<queue>`. Adding
+`--security-opt apparmor=unconfined` to the `docker run` command makes the
+discovery work, but it turns off the AppArmor confinement of the container.
+
+
 ## THE ROCK (OCI CONTAINER IMAGE)
 
 ### Install from Docker Hub
