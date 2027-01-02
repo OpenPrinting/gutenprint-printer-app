@@ -43,9 +43,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # No build cache, as it would keep old versions of the libraries
+      # No build cache, as it would keep old versions of the libraries. With
+      # provenance data the first push of a new package gets denied.
       - name: Build the image
-        run: docker build -f Containerfile -t gutenprint-printer-app:${{ matrix.arch }} .
+        run: docker build --provenance=false -f Containerfile -t gutenprint-printer-app:${{ matrix.arch }} .
 
       - name: Print test pages
         run: scripts/test-container.sh gutenprint-printer-app:${{ matrix.arch }}

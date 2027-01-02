@@ -94,6 +94,15 @@ RUN version="$(rpm -q --qf '%{VERSION}' gutenprint-cups)-1" \
 
 FROM quay.io/fedora/fedora-minimal:45
 
+# Replace the labels of the base image
+LABEL org.opencontainers.image.title="gutenprint-printer-app" \
+    org.opencontainers.image.description="Gutenprint Printer Application" \
+    org.opencontainers.image.source="https://github.com/OpenPrinting/gutenprint-printer-app" \
+    org.opencontainers.image.url="https://github.com/OpenPrinting/gutenprint-printer-app" \
+    org.opencontainers.image.vendor="OpenPrinting" \
+    org.opencontainers.image.version="" \
+    org.opencontainers.image.licenses=""
+
 # Gutenprint comes from Fedora. Its rastertogutenprint reads whole raster
 # lines since 5.3.5-10, as needed with CUPS 2.4.21.
 RUN microdnf install -y --nodocs --setopt=install_weak_deps=0 \
