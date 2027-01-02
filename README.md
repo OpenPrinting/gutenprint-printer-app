@@ -223,159 +223,96 @@ You can edit the
 `/var/snap/gutenprint-printer-app/common/cups/snmp.conf` file for
 configuring SNMP network printer discovery.
 
-## THE ROCK (OCI CONTAINER IMAGE)
+## THE CLOUD-NATIVE CONTAINER
 
-### Install from Docker Hub
-#### Prerequisites
+The `Containerfile` builds an OCI image. It is based on Fedora and uses
+Fedora's Gutenprint and CUPS packages. PAPPL, libcups3, libcupsfilters,
+libppd, and pappl-retrofit are built from source. As in the Snap,
+Gutenprint's expert PPDs are used, with all options of the driver.
 
-1. **Docker Installed**: Ensure Docker is installed on your system. You can download it from the [official Docker website](https://www.docker.com/get-started).
-```sh
-  sudo snap install docker
+### Getting the image
+
+Images for amd64 and arm64 are built from the current state of this
+repository at every change and once a week:
+
+```
+docker pull ghcr.io/openprinting/gutenprint-printer-app:latest
 ```
 
-#### Step-by-Step Guide
+To build the image on your own, run this in the root directory of this
+repository, and use `gutenprint-printer-app:local` as the image name in
+the command below:
 
-You can pull the `gutenprint-printer-app` Docker image from either the GitHub Container Registry or Docker Hub.
-
-**From GitHub Container Registry** <br>
-To pull the image from the GitHub Container Registry, run the following command:
-```sh
-  sudo docker pull ghcr.io/openprinting/gutenprint-printer-app:latest
+```
+docker build -f Containerfile -t gutenprint-printer-app:local .
 ```
 
-Create a Docker volume:
-```sh
-  sudo docker volume create gutenprint-printer-app
+`scripts/test-container.sh gutenprint-printer-app:local` prints test pages
+with the image to a simulated printer.
+
+### Running with Docker
+
+Run this as a regular user who is allowed to use Docker:
+
+```
+docker run -d --name gutenprint-printer-app --network host --cap-drop=ALL \
+    --user "$(id -u):$(id -g)" --group-add lp \
+    --tmpfs "/run/gutenprint-printer-app:rw,uid=$(id -u),gid=$(id -g),mode=0700" \
+    -v /run/dbus/system_bus_socket:/run/dbus/system_bus_socket:ro \
+    -v gutenprint-printer-app-data:/var/lib/gutenprint-printer-app \
+    -v gutenprint-printer-app-spool:/var/spool/gutenprint-printer-app \
+    ghcr.io/openprinting/gutenprint-printer-app:latest
 ```
 
-To run the container after pulling the image from the GitHub Container Registry, use:
-```sh
-  sudo docker run -d \
-      --name gutenprint-printer-app \
-      --network host \
-      -e PORT=<port> \
-      -v gutenprint-printer-app:/var/lib/gutenprint-printer-app \
-      -v /dev/bus/usb:/dev/bus/usb:ro \
-      --device-cgroup-rule='c 189:* rmw' \
-      ghcr.io/openprinting/gutenprint-printer-app:latest
+Then open the web interface on http://localhost:8000/ and add your
+printer there.
+
+- `--network host` lets the Printer Application find network printers and
+  makes its print queues available on the network. The web interface is
+  then also reachable from the network, so use this on a trusted network.
+- `--user` runs the Printer Application with your user ID. The host's
+  D-Bus only accepts user IDs which are the same inside and outside the
+  container.
+- The D-Bus socket is for announcing the print queues via the host's
+  Avahi daemon.
+- The two volumes keep the print queues, settings, added PPD files, and
+  job files when the container is replaced.
+- For USB printers add `-v /dev/bus/usb:/dev/bus/usb` and
+  `--device-cgroup-rule='c 189:* rmw'` before the image name.
+- To use another port, add `-o server-port=<port> server` at the end of
+  the command.
+
+### Discovery on Ubuntu and Linux Mint
+
+Docker's default AppArmor profile blocks the access to D-Bus on these
+systems. Printing works, but the print queues are not announced on the
+network, and the log (`docker logs gutenprint-printer-app`) shows
+
+```
+Unable to initialize DNS-SD: Access denied
 ```
 
-**From Docker Hub** <br>
-Alternatively, you can pull the image from Docker Hub, by running:
-```sh
-  sudo docker pull openprinting/gutenprint-printer-app
+You can add the queue by its address
+`ipp://<host>:8000/ipp/print/<queue>`. Adding
+`--security-opt apparmor=unconfined` to the `docker run` command makes the
+discovery work, but it turns off the AppArmor confinement of the container.
+
+### Updating from the former Rockcraft image
+
+The former image used another user ID for its files. To keep the print
+queues, stop and remove the old container, and give its volume to your
+user once:
+
+```
+docker run --rm --user 0 --entrypoint chown \
+    -v gutenprint-printer-app:/data \
+    ghcr.io/openprinting/gutenprint-printer-app:latest \
+    -R "$(id -u):lp" /data
 ```
 
-Create a Docker volume:
-```sh
-  sudo docker volume create gutenprint-printer-app
-```
-
-To run the container after pulling the image from Docker Hub, use:
-```sh
-  sudo docker run -d \
-      --name gutenprint-printer-app \
-      --network host \
-      -e PORT=<port> \
-      -v gutenprint-printer-app:/var/lib/gutenprint-printer-app \
-      -v /dev/bus/usb:/dev/bus/usb:ro \
-      --device-cgroup-rule='c 189:* rmw' \
-      openprinting/gutenprint-printer-app:latest
-```
-
-- `PORT` is an optional environment variable used to start the printer-app on a specified port. If not provided, it will start on the default port 8000 or, if port 8000 is busy, on 8001 and so on.
-- **The container must be started in `--network host` mode** to allow the Printer-Application instance inside the container to access and discover printers available in the local network where the host system is in.
-- Alternatively using the internal network of the Docker instance (`-p <port>:8000` instead of `--network host -e PORT=<port>`) only gives access to local printers running on the host system itself.
-- `-v gutenprint-printer-app:/var/lib/gutenprint-printer-app` maps a volume for persistent storage.
-- The following volume and device settings are crucial for USB printer access:
-  - `-v /dev/bus/usb:/dev/bus/usb:ro` mounts the host's USB device directory read-only inside the container for USB printer access.
-  - `--device-cgroup-rule='c 189:* rmw'` allows the container to read, write, and mknod to USB devices.
-
-### Setting Up and Running gutenprint-printer-app locally
-
-#### Prerequisites
-
-**Docker Installed**: Ensure Docker is installed on your system. You can download it from the [official Docker website](https://www.docker.com/get-started) or from the Snap Store:
-```sh
-  sudo snap install docker
-```
-
-**Rockcraft**: Rockcraft should be installed. You can install Rockcraft using the following command:
-```sh
-  sudo snap install rockcraft --classic
-```
-
-**Skopeo**: Skopeo should be installed to compile `*.rock` files into Docker images. It comes bundled with Rockcraft, so no separate installation is required.
-
-#### Step-by-Step Guide
-
-**Build gutenprint-printer-app rock**
-
-The first step is to build the Rock from the `rockcraft.yaml`. This image will contain all the configurations and dependencies required to run gutenprint-printer-app.
-
-Open your terminal and navigate to the directory containing your `rockcraft.yaml`, then run the following command:
-
-```sh
-  rockcraft pack -v
-```
-
-**Compile to Docker Image**
-
-Once the rock is built, you need to compile docker image from it.
-
-```sh
-  sudo rockcraft.skopeo --insecure-policy copy oci-archive:<rock_image> docker-daemon:gutenprint-printer-app:latest
-```
-
-Create a Docker volume:
-```sh
-  sudo docker volume create gutenprint-printer-app
-```
-
-**Run the gutenprint-printer-app Docker Container**
-
-```sh
-  sudo docker run -d \
-      --name gutenprint-printer-app \
-      --network host \
-      -e PORT=<port> \
-      -v gutenprint-printer-app:/var/lib/gutenprint-printer-app \
-      -v /dev/bus/usb:/dev/bus/usb:ro \
-      --device-cgroup-rule='c 189:* rmw' \
-      gutenprint-printer-app:latest
-```
-- `PORT` is an optional environment variable used to start the printer-app on a specified port. If not provided, it will start on the default port 8000 or, if port 8000 is busy, on 8001 and so on.
-- **The container must be started in `--network host` mode** to allow the Printer-Application instance inside the container to access and discover printers available in the local network where the host system is in.
-- Alternatively using the internal network of the Docker instance (`-p <port>:8000` instead of `--network host -e PORT=<port>`) only gives access to local printers running on the host system itself.
-- `-v gutenprint-printer-app:/var/lib/gutenprint-printer-app` maps a volume for persistent storage.
-- The following volume and device settings are crucial for USB printer access:
-  - `-v /dev/bus/usb:/dev/bus/usb:ro` mounts the host's USB device directory read-only inside the container for USB printer access.
-  - `--device-cgroup-rule='c 189:* rmw'` allows the container to read, write, and mknod to USB devices.
-
-#### Setting up
-
-Enter the web interface
-
-```sh
-http://localhost:<port>/
-```
-
-Use the web interface to add a printer. Supply a name, select the
-discovered printer, then select make and model. Also set the installed
-accessories, loaded media and the option defaults. If the printer is a
-PostScript printer, accessory configuration and option defaults can
-also often get polled from the printer.
-
-<!-- Begin Included Components -->
-## Included Components
-  - pappl v1.4.9
-  - qpdf v11.10.1
-  - ghostscript ghostpdl-10.05.1rc1_test002
-  - cups v2.4.12
-  - libcupsfilters 2.1.1
-  - libppd 2.1.1
-  - gutenprint debian/5.3.4.20220624T01008808d602-4
-<!-- End Included Components -->
+Then use `-v gutenprint-printer-app:/var/lib/gutenprint-printer-app` in
+the `docker run` command above. Instead of the `PORT` environment variable
+use `-o server-port=<port> server` at the end of the command.
 
 ## BUILDING WITHOUT PACKAGING OR INSTALLATION
 
