@@ -4,16 +4,6 @@ on:
   schedule:
     - cron: '9 7 * * *'
   workflow_dispatch:
-    inputs:
-      workflow_choice:
-        description: "Choose YAML to update"
-        required: true
-        default: "both"
-        type: choice
-        options:
-          - snapcraft
-          - rockcraft
-          - both
 
 permissions:
   contents: read
@@ -25,22 +15,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout this repo
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
 
       - name: Run desktop-snaps action (Snapcraft)
-        if: ${{ github.event_name == 'schedule' || github.event.inputs.workflow_choice == 'snapcraft' || github.event.inputs.workflow_choice == 'both' }}
         uses: ubuntu/desktop-snaps@stable
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           repo: ${{ github.repository }}
           version-schema: '^(\d{8})'
-
-      - name: Run desktop-snaps action (Rockcraft)
-        if: ${{ github.event_name == 'schedule' || github.event.inputs.workflow_choice == 'rockcraft' || github.event.inputs.workflow_choice == 'both' }}
-        uses: ubuntu/desktop-snaps@stable
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          repo: ${{ github.repository }}
-          rock-version-schema: '^(\d{8})'
-          yaml-path: 'rockcraft.yaml'
-          readme-path: 'README.md'
